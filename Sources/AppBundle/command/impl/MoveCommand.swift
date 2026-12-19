@@ -21,6 +21,17 @@ struct MoveCommand: Command {
         switch currentWindow.windowParentCases {
             case nil: return .fail
             case .tilingContainer(let parent):
+                if args.withinTile || args.toEdge {
+                    guard currentWindow.lifeStatus.isInhabited, parent.layout == .tiles else {
+                        return .fail(io.err("Tile placement requires a visible window in a tiles container"))
+                    }
+                    currentWindow.isFullscreen = false
+                    currentWindow.tileHalf = args.withinTile ? direction : nil
+                    if args.toEdge {
+                        moveToWorkspaceEdge(currentWindow, target.workspace, direction)
+                    }
+                    return .succ
+                }
                 guard let indexOfCurrent = currentWindow.ownIndex(in: .all) else { return .fail(io.err(bugPrompt())) }
                 if parent.orientation == direction.orientation,
                    let siblingIndex = parent.inhabitedSiblingIndex(of: indexOfCurrent, in: direction)
@@ -44,6 +55,21 @@ struct MoveCommand: Command {
                 return .fail(io.err(bugPrompt())) // Impossible
         }
     }
+}
+
+@MainActor private func moveToWorkspaceEdge(_ window: Window, _ workspace: Workspace, _ direction: CardinalDirection) {
+    let root = workspace.rootTilingContainer
+    guard root.allInhabitedLeafWindowsRecursive.count > 1 else { return }
+    guard root.layout == .tiles && root.orientation == direction.orientation else {
+        createImplicitContainerAndMoveWindow(window, workspace, direction)
+        return
+    }
+
+    // Keep existing column/row sizes and sibling subtrees. Ordinary move would enter the adjacent stack.
+    let edge = direction.isPositive ? root.inhabitedChildren.last : root.inhabitedChildren.first
+    if edge == window { return }
+    let weight = window.parent === root ? window.getWeight(root.orientation) : WEIGHT_AUTO
+    window.bind(to: root, adaptiveWeight: weight, index: direction.isPositive ? INDEX_BIND_LAST : 0)
 }
 
 @MainActor private func hitWorkspaceBoundaries(

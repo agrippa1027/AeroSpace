@@ -6,15 +6,23 @@ public struct MoveCmdArgs: CmdArgs {
         help: move_help_generated,
         flags: [
             "--window-id": windowIdSubArgParser(),
+            "--within-tile": trueBoolFlag(\.withinTile),
+            "--to-edge": trueBoolFlag(\.toEdge),
             "--boundaries": ArgParser(\.rawBoundaries, upcastArgParserFun(parseBoundaries)),
             "--boundaries-action": ArgParser(\.rawBoundariesAction, upcastArgParserFun(parseBoundariesAction)),
             "--fail-if-fullscreen": trueBoolFlag(\.failIfFullscreen),
             "--fail-if-macos-native-fullscreen": trueBoolFlag(\.failIfMacosNativeFullscreen),
         ],
         posArgs: [newMandatoryPosArgParser(\.direction, parseCardinalDirectionArg, placeholder: CardinalDirection.unionLiteral)],
+        conflictingFlags: [
+            ["--within-tile", "--to-edge", "--boundaries"],
+            ["--within-tile", "--to-edge", "--boundaries-action"],
+        ],
     )
 
     public var direction: Lateinit<CardinalDirection> = .uninitialized
+    public var withinTile: Bool = false
+    public var toEdge: Bool = false
     public var rawBoundaries: Boundaries? = nil
     public var rawBoundariesAction: WhenBoundariesCrossed? = nil
     public var failIfFullscreen: Bool = false

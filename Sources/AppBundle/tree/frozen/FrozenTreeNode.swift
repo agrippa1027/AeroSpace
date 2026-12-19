@@ -39,10 +39,12 @@ struct FrozenContainer: Sendable {
 struct FrozenWindow: Sendable {
     let id: OpaqueWindowId
     let weight: CGFloat
+    let tileHalf: CardinalDirection?
 
     @MainActor init(_ window: Window) {
         id = window.windowId
         weight = getWeightOrNil(window) ?? 1
+        tileHalf = window.tileHalf
     }
 }
 
