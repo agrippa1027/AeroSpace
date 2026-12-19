@@ -93,7 +93,7 @@ extension TreeNode {
         let currentWeight = getWeight(orientation) // Check assertions
         if let cached = getUserData(key: adaptiveWeightBeforeResizeWithMouseKey) { return cached }
         // The virtual hit area excludes any reserved half, but the divider moves the entire tile.
-        let weight = (self as? Window)?.tileHalf?.orientation == orientation
+        let weight = (self as? Window)?.tilePlacement[orientation] != nil
             ? currentWeight
             : lastAppliedLayoutVirtualRect?.getDimension(orientation) ?? currentWeight
         putUserData(key: adaptiveWeightBeforeResizeWithMouseKey, data: weight)

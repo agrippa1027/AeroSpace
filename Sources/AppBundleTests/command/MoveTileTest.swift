@@ -150,9 +150,51 @@ struct MoveTileTest {
         await parseCommand("move --within-tile left").cmdOrDie.run(.defaultEnv, .emptyStdin)
         try await workspace.layoutWorkspace()
         try await checkFrame(window, 0, 0, 960, 1079)
-        await parseCommand("move --to-edge left").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        await parseCommand("move --reset-tile").cmdOrDie.run(.defaultEnv, .emptyStdin)
         try await workspace.layoutWorkspace()
         try await checkFrame(window, 0, 0, 1920, 1079)
+    }
+
+    @Test func testLoneWindowKeepsCornerAcrossRefreshAndWorkspaceSwitch() async throws {
+        let workspace = Workspace.get(byName: name)
+        let window = TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
+        assertTrue(window.focusWindow())
+        config.gaps.inner = .init(vertical: 10, horizontal: 10)
+        config.gaps.outer = .init(left: 10, bottom: 10, top: 5, right: 10)
+        func move(_ placement: String) async throws {
+            let result = await parseCommand("move " + placement).cmdOrDie.run(.defaultEnv, .emptyStdin)
+            assertEquals(result.exitCode.rawValue, 0)
+            workspace.normalizeContainers()
+            try await workspace.layoutWorkspace()
+            assertFalse(window.isFloating)
+            assertEquals(workspace.rootTilingContainer.allLeafWindowsRecursive, [window])
+        }
+        try await move("--to-edge left")
+        try await checkFrame(window, 10, 5, 945, 1064)
+        try await move("--within-tile down")
+        try await checkFrame(window, 10, 542, 945, 527)
+        assertTrue(Workspace.get(byName: name + "-other").focusWorkspace())
+        assertTrue(window.focusWindow())
+        for _ in 0 ..< 3 {
+            await refreshModel_nonCancellable()
+            try await workspace.layoutWorkspace()
+            try await checkFrame(window, 10, 542, 945, 527)
+        }
+        try await move("--within-tile down")
+        try await checkFrame(window, 10, 542, 945, 527)
+        try await move("--within-tile up")
+        try await checkFrame(window, 10, 5, 945, 527)
+        try await move("--to-edge left")
+        try await checkFrame(window, 10, 5, 945, 1064)
+        try await move("--to-edge right")
+        try await checkFrame(window, 965, 5, 945, 1064)
+        try await move("--within-tile down")
+        try await checkFrame(window, 965, 542, 945, 527)
+        try await move("--reset-tile")
+        try await checkFrame(window, 10, 5, 1900, 1064)
+        try await move("--within-tile down")
+        try await move("--within-tile left")
+        try await checkFrame(window, 10, 542, 945, 527)
     }
 
     @Test func testEdgeExtractsNestedWindowAndReusesRoot() async throws {
@@ -179,6 +221,10 @@ struct MoveTileTest {
         assertNotNil(parseCommand("move --to-edge --within-tile left").errorOrNil)
         assertNotNil(parseCommand("move --within-tile --boundaries workspace up").errorOrNil)
         assertNotNil(parseCommand("move --to-edge --boundaries-action stop left").errorOrNil)
+        assertNotNil(parseCommand("move").errorOrNil)
+        assertNotNil(parseCommand("move --within-tile").errorOrNil)
+        assertNotNil(parseCommand("move --reset-tile left").errorOrNil)
+        assertNotNil(parseCommand("move --reset-tile --to-edge").errorOrNil)
         let workspace = Workspace.get(byName: name)
         let root = workspace.rootTilingContainer
         let window = TestWindow.new(id: 1, parent: root)
@@ -187,19 +233,19 @@ struct MoveTileTest {
         let fail = await parseCommand("move --within-tile --fail-if-fullscreen up").cmdOrDie.run(.defaultEnv, .emptyStdin)
         assertEquals(fail.exitCode.rawValue, 2)
         assertTrue(window.isFullscreen)
-        assertNil(window.tileHalf)
+        assertTrue(window.tilePlacement.isEmpty)
         await parseCommand("move --within-tile up").cmdOrDie.run(.defaultEnv, .emptyStdin)
         assertFalse(window.isFullscreen)
-        assertEquals(window.tileHalf, .up)
+        assertEquals(window.tilePlacement, [.v: .up])
 
         root.layout = .accordion
         let accordion = await parseCommand("move --to-edge left").cmdOrDie.run(.defaultEnv, .emptyStdin)
         assertEquals(accordion.exitCode.rawValue, 2)
-        assertEquals(window.tileHalf, .up)
+        assertEquals(window.tilePlacement, [.v: .up])
         window.bindAsFloatingWindow(to: workspace)
         let floating = await parseCommand("move --within-tile down").cmdOrDie.run(.defaultEnv, .emptyStdin)
         assertEquals(floating.exitCode.rawValue, 2)
-        assertNil(window.tileHalf)
+        assertTrue(window.tilePlacement.isEmpty)
         assertTrue(window.isFloating)
     }
 

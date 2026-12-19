@@ -45,11 +45,16 @@ extension TreeNode {
                         window.layoutFullscreen(context)
                     } else {
                         window.isFullscreen = false
-                        if let half = window.tileHalf, (window.parent as? TilingContainer)?.layout == .tiles {
-                            let gap = context.resolvedGaps.inner.get(half.orientation).toDouble()
-                            let occupied = physicalRect.half(half, gap: gap)
+                        if !window.tilePlacement.isEmpty, (window.parent as? TilingContainer)?.layout == .tiles {
+                            var occupied = physicalRect
+                            var hitArea = virtual
+                            for half in window.tilePlacement.values {
+                                let gap = context.resolvedGaps.inner.get(half.orientation).toDouble()
+                                occupied = occupied.half(half, gap: gap)
+                                hitArea = hitArea.half(half, gap: 0)
+                            }
                             lastAppliedLayoutPhysicalRect = occupied
-                            lastAppliedLayoutVirtualRect = virtual.half(half, gap: 0)
+                            lastAppliedLayoutVirtualRect = hitArea
                             window.setAxFrame(occupied.topLeftCorner, occupied.size)
                         } else {
                             lastAppliedLayoutPhysicalRect = physicalRect

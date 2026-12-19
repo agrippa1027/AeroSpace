@@ -60,6 +60,7 @@ aerospace -h;
     | mode <mode_id>
 
     | move [<move_command_flag>]... (left|down|up|right) [<move_command_flag>]...
+    | move [--window-id <window_id>] --reset-tile [--window-id <window_id>]
 
     | move-mouse [--fail-if-noop] (monitor-lazy-center|monitor-force-center|window-lazy-center|window-force-center) [--fail-if-noop]
 

@@ -136,6 +136,7 @@ let move_help_generated = """
        OR: move [--window-id <window-id>] (--within-tile|--to-edge)
                 [--fail-if-fullscreen] [--fail-if-macos-native-fullscreen]
                 (left|down|up|right)
+       OR: move [--window-id <window-id>] --reset-tile
     """
 let reload_config_help_generated = """
     USAGE: reload-config [-h|--help] [--no-gui] [--dry-run] [--warnings-as-errors]

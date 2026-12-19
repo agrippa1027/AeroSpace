@@ -5,8 +5,8 @@ open class Window: TreeNode, Hashable {
     let windowId: OpaqueWindowId
     let app: any AbstractApp
     var lastFloatingSize: CGSize?
-    /// An explicit split of this leaf's allocation. The opposite half has no window or focus target.
-    var tileHalf: CardinalDirection?
+    /// At most one split per axis. Empty halves have no window or focus target.
+    var tilePlacement: [Orientation: CardinalDirection] = [:]
     var isFullscreen: Bool = false
     var noOuterGapsInFullscreen: Bool = false
     var layoutReason: LayoutReason = .standard
@@ -84,7 +84,7 @@ extension Window {
     @discardableResult
     @MainActor
     func bindAsFloatingWindow(to workspace: Workspace) -> BindingData? {
-        tileHalf = nil
+        tilePlacement = [:]
         return bind(to: workspace.floatingWindowsContainer, adaptiveWeight: WEIGHT_AUTO, index: INDEX_BIND_LAST)
     }
 
