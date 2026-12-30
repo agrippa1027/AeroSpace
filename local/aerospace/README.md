@@ -1,0 +1,32 @@
+# Updating this Mac’s AeroSpace build
+
+This folder holds the updater and the patch files for this fork. To use them on a Mac with the same installation layout, copy `update` and `patches/` into `~/.config/aerospace/` alongside your existing `aerospace.toml`. Your personal config and the compiled app stay on your Mac.
+
+Run these commands as your normal macOS user with AeroSpace open. Save your work before installing. The installer briefly quits and reopens the window manager.
+
+| Command | What it does |
+| --- | --- |
+| `~/.config/aerospace/update install` | Install the already tested build on this Mac, without fetching or compiling again. |
+| `~/.config/aerospace/update` | Check the latest official GitHub release. If needed, apply the patches in a fresh checkout, test, build, sign and install. |
+| `~/.config/aerospace/update build` | Prepare the latest build and leave the running app alone. |
+| `~/.config/aerospace/update verify` | Verify the staged app signature, patch version, config and custom move flags. |
+| `~/.config/aerospace/update rollback` | Reinstall the most recent backup made by this updater. |
+| `aerospace --version` | Compare the installed CLI and running app versions. |
+
+This setup uses the existing local app in `/Applications/AeroSpace.app`, its bundled CLI linked at `/opt/homebrew/bin/aerospace`, Homebrew Python and Apple’s Command Line Tools. The updater reuses the installed icon and builds both executables locally. It leaves the fork and the upstream PR alone. A Homebrew cask upgrade or reinstall can overwrite the custom app and break the shortcuts.
+
+## What carries forward
+
+- `patches/01-tiles.patch` carries the changes from `304e3e3f` and `8acc0e3b`. It also saves intentional empty corners with the 0.23 window tree.
+- `patches/02-geometry.patch` carries `c874ed37`, refreshing display bounds after wake and display changes.
+- `patches/LocalConfigTest.swift` checks a temporary copy of the current config with the new parser. `auto-grid.sh` and the live config stay in place.
+
+The first port targets [v0.23.0-Beta](https://github.com/nikitabobko/AeroSpace/releases/tag/v0.23.0-Beta) at `fa7f7c087344477ddf13810760977c7b93fccb6b`. The version suffix identifies the two local patches. The hash printed after the version identifies the upstream source.
+
+## Recovery and maintenance
+
+If a patch conflicts or tests fail, the updater stops before replacing the installed app. Check which upstream file changed, adjust the affected patch on a fresh checkout, then run `update build` again. For new patches, use `git diff --text` for generated Swift help so Git can apply it even when unrelated help text changes. Remove a local change when upstream provides the same behavior and retain its regression tests.
+
+Staged builds live under `~/.config/.aerospace-build/` and are ignored by Git. Backups live under `~/Library/Application Support/AeroSpace/Backups/before-update-*/`. Each contains the previous bundle as `AeroSpace.original` and a window snapshot. If the new app fails its startup check, the installer attempts to restore the previous one. If macOS requests Accessibility access, approve it for the installed app.
+
+The first restart from 0.22 can lose custom splits. The installer tries to restore workspace assignments, floating state, fullscreen and focus for identifiable windows. Later 0.23 restarts can restore the tree for surviving windows within the same login session.
