@@ -94,11 +94,14 @@ struct PersistedContainer: Codable, Sendable {
 
 struct PersistedWindow: Codable, Sendable {
     let id: PersistedWindowId
+    // Older snapshots omit this key. Keep ordinary, unreserved tiles unchanged.
+    let tilePlacement: [String]?
     let weight: CGFloat
 
     @MainActor init?(_ window: Window) {
         guard let id = PersistedWindowId(window) else { return nil }
         self.id = id
+        tilePlacement = window.tilePlacement.isEmpty ? nil : window.tilePlacement.values.map(\.rawValue).sorted()
         weight = getWeightOrNil(window) ?? 1
     }
 }
@@ -218,6 +221,12 @@ private func restoreTreeRecursive(_ persistedContainer: PersistedContainer, pare
             case .window(let w):
                 if let window = w.id.window {
                     window.bind(to: container, adaptiveWeight: w.weight, index: INDEX_BIND_LAST)
+                    window.tilePlacement = [:]
+                    for raw in w.tilePlacement ?? [] {
+                        if let direction = CardinalDirection(rawValue: raw) {
+                            window.tilePlacement[direction.orientation] = direction
+                        }
+                    }
                     restoredChildren[persistedIndex] = window
                 }
             case .container(let c):
