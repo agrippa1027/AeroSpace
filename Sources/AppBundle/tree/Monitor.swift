@@ -23,8 +23,19 @@ final class Monitor: TreeNode, NonLeafTreeNodeObject {
     @MainActor static var all: [Monitor] { Array(pointToMonitor.values) }
 }
 
-@MainActor private func rearrangeMonitors() {
-    var newMonitorPoints = globalUnsortedMonitorInfos.grouped(by: { $0.rect.topLeftCorner }).mapValues { $0.singleOrNil().orDie() }
+@MainActor func refreshMonitors(_ infos: [MonitorInfo]) {
+    // During a display transition there may temporarily be no screens.
+    guard !infos.isEmpty else { return }
+    // Preserve the workspace tree at each origin while updating its screen geometry.
+    // A resolution, menu bar or Dock change can leave every origin unchanged.
+    if infos.count == pointToMonitor.count && infos.allSatisfy({ pointToMonitor[$0.rect.topLeftCorner] != nil }) {
+        for info in infos {
+            pointToMonitor[info.rect.topLeftCorner]?._info = info
+        }
+        return
+    }
+
+    var newMonitorPoints = infos.grouped(by: { $0.rect.topLeftCorner }).mapValues { $0.singleOrNil().orDie() }
 
     var oldPointToMonitor = pointToMonitor
     pointToMonitor = [:]
@@ -96,10 +107,16 @@ extension MonitorInfo {
         if let existing = pointToMonitor[rect.topLeftCorner] {
             return existing
         }
-        rearrangeMonitors() // If monitor configuration changed
-        // Normally, recursion should happen only once more because we must take the value from the cache
-        // (Unless, monitor configuration data race happens)
-        return self.toMonitorOrRearrangeMonitors()
+        refreshMonitors(globalUnsortedMonitorInfos)
+        // This snapshot can refer to a display that disappeared during a layout pass.
+        let origin = rect.topLeftCorner
+        if let closest = pointToMonitor.values.minBy({ ($0.info.rect.topLeftCorner - origin).vectorLength }) {
+            return closest
+        }
+        // Startup with no screens. Use the caller's fallback until AppKit reports a screen.
+        let provisional = Monitor(self)
+        pointToMonitor[origin] = provisional
+        return provisional
     }
 
     @MainActor func setVisibleWorkspace(_ workspace: Workspace) -> Bool { // todo revisit this API (new name: setVisibleWorkspace)
@@ -109,11 +126,5 @@ extension MonitorInfo {
 
     @MainActor func bindWorkspace(_ workspace: Workspace) -> Bool {
         return toMonitorOrRearrangeMonitors().getWorkspacesContainerOrCreate().bindWorkspace(workspace)
-    }
-}
-
-@MainActor func gcMonitors() {
-    if pointToMonitor.count != globalUnsortedMonitorInfos.count {
-        rearrangeMonitors()
     }
 }

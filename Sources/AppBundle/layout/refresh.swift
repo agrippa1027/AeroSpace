@@ -42,7 +42,6 @@ func runHeavyCompleteRefreshSession(
 
             await refreshModel_nonCancellable()
             try await refresh()
-            gcMonitors()
 
             updateTrayText()
             SecureInputPanel.shared.refresh()
@@ -154,6 +153,9 @@ enum OptimalHideCorner {
 
 @MainActor
 private func layoutWorkspaces() async throws {
+    let monitors = globalUnsortedMonitorInfos
+    guard !monitors.isEmpty else { return }
+    refreshMonitors(monitors)
     if !TrayMenuModel.shared.isEnabled {
         for workspace in Workspace.all {
             workspace.allLeafWindowsRecursive.forEach { ($0 as! MacWindow).unhideFromCorner() } // todo as!
@@ -161,7 +163,6 @@ private func layoutWorkspaces() async throws {
         }
         return
     }
-    let monitors = globalUnsortedMonitorInfos
     var monitorToOptimalHideCorner: [Point: OptimalHideCorner] = [:]
     for monitor in monitors {
         let xOff = monitor.width * 0.1
