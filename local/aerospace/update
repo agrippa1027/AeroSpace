@@ -12,6 +12,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -56,6 +57,30 @@ def verify(bundle):
         require(flag in usage, f"Missing {flag}")
 
 
+@contextmanager
+def unpack(source):
+    """Keep old installations and staged builds out of application search."""
+    if source.is_dir():  # Backups made before ZIP storage.
+        yield source
+        return
+    with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+        run("ditto", "-x", "-k", source, tmp)
+        bundle = Path(tmp) / APP.name
+        if not bundle.exists():
+            bundle = Path(tmp) / "AeroSpace.original"  # Migrated Finder archive.
+        verify(bundle)
+        yield bundle
+
+
+def archive(bundle, target):
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        pending = Path(tmp) / "bundle.zip"
+        run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", bundle, pending)
+        with unpack(pending) as restored:
+            run("diff", "-qr", bundle, restored)
+        pending.replace(target)
+
+
 def package(src, version, commit):
     """Reuse the installed icon and plist, replace both executables and default config."""
     verify(APP)
@@ -82,13 +107,13 @@ def package(src, version, commit):
         verify(bundle)
         require("quit-server" in read(bundle / HELPER, "--help"), "Missing upstream command")
         ready = Path(tempfile.mkdtemp(prefix=version+"-", dir=CACHE))
-        bundle.rename(ready / APP.name)
+        archive(bundle, ready / "build.zip")
         record = {"folder": ready.name, "config": hashlib.sha256((src / ".active.toml").read_bytes()).hexdigest()}
         manifest = Path(stage) / "ready.json"
         manifest.write_text(json.dumps(record))
         manifest.replace(CACHE / "ready.json")
-        print("Verified", ready / APP.name)
-        return ready / APP.name
+        print("Verified", ready / "build.zip")
+        return ready / "build.zip"
 
 
 def build():
@@ -134,16 +159,17 @@ def build():
         return package(src, version, commit)
 
 
+@contextmanager
 def ready_build():
     record = json.loads((CACHE / "ready.json").read_text())
-    bundle = CACHE / record["folder"] / APP.name
-    require(bundle.resolve().parent.parent == CACHE, "Invalid staging path")
+    folder = (CACHE / record["folder"]).resolve()
+    require(folder.parent == CACHE.resolve(), "Invalid staging path")
     require(record["config"] == hashlib.sha256(CONFIG.read_bytes()).hexdigest(),
             "Config changed since testing. Run update build again.")
-    require(info(bundle)["CFBundleShortVersionString"].endswith("-local." + patch_id()),
-            "Patches changed since testing. Run update build again.")
-    verify(bundle)
-    return bundle
+    with unpack(folder / "build.zip") as bundle:
+        require(info(bundle)["CFBundleShortVersionString"].endswith("-local." + patch_id()),
+                "Patches changed since testing. Run update build again.")
+        yield bundle
 
 
 def query(*args):
@@ -227,13 +253,13 @@ def install(bundle):
     require(f"server version: {previous} " in query("--version"), "Start the installed AeroSpace first.")
     backup = BACKUPS / time.strftime("before-update-%Y%m%d-%H%M%S")
     backup.mkdir(mode=0o700, parents=True)
-    require(backup.stat().st_dev == APP.stat().st_dev, "Backup must be on the same volume.")
-    old = backup / "AeroSpace.original"
-    print("Backup:", backup, flush=True)
     with tempfile.TemporaryDirectory(prefix=".aerospace-", dir=APP.parent) as staging:
+        old = Path(staging) / "previous"
         incoming = Path(staging) / APP.name
         run("ditto", bundle, incoming)
         verify(incoming)
+        archive(APP, backup / "AeroSpace.original.zip")
+        print("Backup:", backup, flush=True)
         state = snapshot()
         (backup / "windows.json").write_text(json.dumps(state))
         run("swift", HERE / "patches/StopInstalled.swift")
@@ -245,7 +271,7 @@ def install(bundle):
             if old.exists():
                 if APP.exists():
                     run("swift", HERE / "patches/StopInstalled.swift", "--allow-stopped")
-                    APP.rename(backup / "AeroSpace.failed")
+                    APP.rename(incoming)
                 old.rename(APP)
             launch(previous)
             restore(state)
@@ -265,15 +291,20 @@ def main():
     with (CACHE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.action == "rollback":
-            saved = sorted(BACKUPS.glob("before-update-*/AeroSpace.original"))
+            saved = sorted(p for p in BACKUPS.glob("before-update-*/AeroSpace.original*")
+                           if p.name in ("AeroSpace.original", "AeroSpace.original.zip"))
             require(saved, "No update backup found.")
-            install(saved[-1])
-        elif args.action == "verify":
-            print("Ready:", ready_build())
-        elif args.action == "install":
-            install(ready_build())
-        elif build() is not None and args.action == "update":
-            install(ready_build())
+            with unpack(saved[-1]) as bundle:
+                install(bundle)
+            return
+        if args.action in ("build", "update"):
+            if build() is None or args.action == "build":
+                return
+        with ready_build() as bundle:
+            if args.action == "verify":
+                print("Ready:", info(bundle)["CFBundleShortVersionString"])
+            else:
+                install(bundle)
 
 
 if __name__ == "__main__":
