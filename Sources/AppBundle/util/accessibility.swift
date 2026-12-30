@@ -6,6 +6,12 @@ import PrivateApi
 func waitForAccessibilityPermission_nonCancellable() async {
     let promptOptions = axTrustedCheckOptions(prompt: true)
     let pollOptions = axTrustedCheckOptions(prompt: false)
+    // Keep the system grant intact. A user can always request another prompt from the menu.
+    let key = "lastAccessibilityPromptVersion"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    if let version, UserDefaults.standard.string(forKey: key) == version {
+        TrayMenuModel.shared.axPermissionStatus = .waiting
+    }
     while true {
         let prompt = TrayMenuModel.shared.axPermissionStatus == .waitingWithPrompt
         if AXIsProcessTrustedWithOptions(prompt ? promptOptions : pollOptions) {
@@ -13,7 +19,7 @@ func waitForAccessibilityPermission_nonCancellable() async {
             break
         }
         if prompt {
-            await resetAccessibility() // Because macOS doesn't reset it for us when the app signature changes...
+            if let version { UserDefaults.standard.set(version, forKey: key) }
             if #available(macOS 27.3, *) { // macOS 27.3 doesn't show the prompt itself anymore...
                 showAccessibilityPermissionPrompt()
             }
@@ -63,17 +69,6 @@ private func axTrustedCheckOptions(prompt: Bool) -> CFDictionary {
         }
     }
     return options as CFDictionary
-}
-
-private func resetAccessibility() async {
-    await withCheckedContinuation { cont in
-        let th = Thread {
-            let proc = try? Process.run(URL(filePath: "/usr/bin/tccutil"), arguments: ["reset", "Accessibility", aeroSpaceAppId])
-            proc?.waitUntilExit()
-            cont.resume()
-        }
-        th.start()
-    }
 }
 
 protocol ReadableAttr: Sendable {

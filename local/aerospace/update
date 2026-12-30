@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PATCHES = [HERE / "patches" / name for name in ("01-tiles.patch", "02-geometry.patch")]
+PATCHES = [HERE / "patches" / name for name in ("01-tiles.patch", "02-geometry.patch", "03-startup.patch")]
 CONFIG = HERE / "aerospace.toml"
 CACHE = HERE.parent / ".aerospace-build"
 APP = Path("/Applications/AeroSpace.app")
@@ -198,8 +198,11 @@ def restore(state):
 
 def launch(version):
     run("/usr/bin/open", "-g", APP)
-    for _ in range(60):
-        time.sleep(0.25)
+    # A new local signature can require approval before the server opens its socket.
+    deadline = time.monotonic() + 120
+    print("Waiting up to two minutes for AeroSpace. Approve Device Control and Data Access if prompted.", flush=True)
+    while time.monotonic() < deadline:
+        time.sleep(0.5)
         try:
             versions = query("--version")
             if f"server version: {version} " in versions and f"client version: {version} " in versions:
